@@ -27,6 +27,15 @@ public sealed class SellConfirmPanelVisual : MonoBehaviour
     [SerializeField, Min(1f)] private float offerFontMin = 14f;
     [SerializeField, Min(1f)] private float offerFontMax = 30f;
 
+    [Header("Offer Text (bold, fitted to the planks)")]
+    [SerializeField] private bool boldOfferText = true;
+    [Tooltip("Padding inside each plank: left, top, right, bottom (UI pixels).")]
+    [SerializeField] private Vector4 offerTextPadding = new Vector4(18f, 6f, 18f, 6f);
+    [SerializeField, Min(1f)] private float offerTextMinSize = 18f;
+    [SerializeField, Min(1f)] private float offerTextMaxSize = 36f;
+    [Tooltip("Use the same font size on every row (the size of the longest label).")]
+    [SerializeField] private bool matchOfferTextSizes = true;
+
     [Header("Editable Colors")]
     [SerializeField] private Color backdropColor = new Color(0.015f, 0.008f, 0.01f, 0.72f);
     [SerializeField] private Color safeColor = new Color32(111, 175, 122, 255);
@@ -88,6 +97,40 @@ public sealed class SellConfirmPanelVisual : MonoBehaviour
             close.transform.SetAsLastSibling();
         }
         CacheExistingWisps();
+        ApplyOfferTextStyle();
+    }
+
+    // Makes the offer labels bold and keeps them on one line inside their plank.
+    // Runs every time the panel opens, after GameManager has written the label text.
+    private void ApplyOfferTextStyle()
+    {
+        if (!boldOfferText || choicesRoot == null) return;
+
+        TMP_Text[] labels = choicesRoot.GetComponentsInChildren<TMP_Text>(false);
+        if (labels.Length == 0) return;
+
+        Canvas.ForceUpdateCanvases();
+
+        float sharedSize = offerTextMaxSize;
+        foreach (TMP_Text label in labels)
+        {
+            label.fontStyle |= FontStyles.Bold;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.margin = offerTextPadding;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = offerTextMinSize;
+            label.fontSizeMax = offerTextMaxSize;
+            label.ForceMeshUpdate();
+            sharedSize = Mathf.Min(sharedSize, label.fontSize);
+        }
+
+        if (!matchOfferTextSizes) return;
+
+        foreach (TMP_Text label in labels)
+        {
+            label.enableAutoSizing = false;
+            label.fontSize = sharedSize;
+        }
     }
 
     public void ApplySorting()
