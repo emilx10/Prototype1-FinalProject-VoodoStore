@@ -11,6 +11,25 @@ public class FillInvestigateButton : MonoBehaviour, IPointerDownHandler, IPointe
     [HideInInspector] public string itemName; // assigned by GameManager
     public float holdTime = 1f;
 
+    [Header("Magnifier icon (replaces the circle outline)")]
+    [Tooltip("Leave empty to load Resources/UI/InvestigateMagnifier automatically.")]
+    public Sprite magnifierSprite;
+    public bool useMagnifierIcon = true;
+    [Tooltip("How far (in UI pixels) the magnifier circles while searching.")]
+    public float searchRadius = 6f;
+    [Tooltip("Full circles per second while holding.")]
+    public float searchSpeed = 1.5f;
+    [Tooltip("How much the magnifier tilts back and forth (degrees).")]
+    public float searchTilt = 10f;
+    [Tooltip("How quickly the magnifier eases in/out of the search motion.")]
+    public float searchBlendSpeed = 8f;
+
+    private RectTransform magnifierRect;
+    private Vector2 magnifierBasePos;
+    private Quaternion magnifierBaseRot;
+    private float searchPhase = 0f;
+    private float searchBlend = 0f;
+
     private float timer = 0f;
     private bool isHolding = false;
 
@@ -30,6 +49,8 @@ public class FillInvestigateButton : MonoBehaviour, IPointerDownHandler, IPointe
         if (fillImage != null)
             fillImage.fillAmount = 0f;
 
+        SetupMagnifier();
+
         objectiveManager = FindObjectOfType<ObjectiveManager>();
         gameManager = FindObjectOfType<GameManager>();
 
@@ -38,6 +59,8 @@ public class FillInvestigateButton : MonoBehaviour, IPointerDownHandler, IPointe
 
     private void Update()
     {
+        AnimateMagnifier();
+
         if (objectiveManager == null)
             return;
 
@@ -105,6 +128,51 @@ public class FillInvestigateButton : MonoBehaviour, IPointerDownHandler, IPointe
 
         ResetFill();
         UpdateButtonState();
+    }
+
+    void SetupMagnifier()
+    {
+        if (!useMagnifierIcon || outLineImage == null)
+            return;
+
+        // Only swap a separate child icon, never the button's own (fill) image.
+        if (outLineImage == fillImage || outLineImage.transform == transform)
+            return;
+
+        if (magnifierSprite == null)
+            magnifierSprite = Resources.Load<Sprite>("UI/InvestigateMagnifier");
+        if (magnifierSprite == null)
+            return;
+
+        outLineImage.sprite = magnifierSprite;
+        outLineImage.type = Image.Type.Simple;
+        outLineImage.preserveAspect = true;
+
+        magnifierRect = outLineImage.rectTransform;
+        magnifierBasePos = magnifierRect.anchoredPosition;
+        magnifierBaseRot = magnifierRect.localRotation;
+    }
+
+    void AnimateMagnifier()
+    {
+        if (magnifierRect == null)
+            return;
+
+        float target = isHolding ? 1f : 0f;
+        searchBlend = Mathf.MoveTowards(searchBlend, target, searchBlendSpeed * Time.deltaTime);
+
+        if (isHolding)
+            searchPhase += searchSpeed * Mathf.PI * 2f * Time.deltaTime;
+
+        // Small circular "scanning" path, plus a gentle tilt.
+        Vector2 offset = new Vector2(Mathf.Cos(searchPhase), Mathf.Sin(searchPhase)) * searchRadius;
+        float tilt = Mathf.Sin(searchPhase * 2f) * searchTilt;
+
+        magnifierRect.anchoredPosition = magnifierBasePos + offset * searchBlend;
+        magnifierRect.localRotation = magnifierBaseRot * Quaternion.Euler(0f, 0f, tilt * searchBlend);
+
+        if (searchBlend <= 0f)
+            searchPhase = 0f;
     }
 
     void ResetFill()
