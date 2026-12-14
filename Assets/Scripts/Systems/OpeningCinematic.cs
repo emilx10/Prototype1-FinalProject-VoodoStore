@@ -31,17 +31,35 @@ public sealed class OpeningCinematic : MonoBehaviour
     private CanvasGroup clickPromptGroup;
     private bool skipRequested;
     private bool musicHandedOff;
+    private GameObject loadCover;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetSessionState()
     {
         hasPlayedThisSession = false;
+
+        // AfterSceneLoad only fires for the first scene the game opens. When the game
+        // starts in MainMenu, PrototypeScene is loaded later by the Play button, so we
+        // also listen for scene loads to start the cinematic then.
+        SceneManager.sceneLoaded -= HandleSceneLoaded;
+        SceneManager.sceneLoaded += HandleSceneLoaded;
     }
 
+    // Still covers pressing Play directly inside PrototypeScene in the editor.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void StartOpeningCinematic()
     {
-        if (hasPlayedThisSession || SceneManager.GetActiveScene().name != TargetSceneName)
+        TryStartOpeningCinematic(SceneManager.GetActiveScene());
+    }
+
+    private static void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        TryStartOpeningCinematic(scene);
+    }
+
+    private static void TryStartOpeningCinematic(Scene scene)
+    {
+        if (hasPlayedThisSession || scene.name != TargetSceneName)
         {
             return;
         }
@@ -49,6 +67,28 @@ public sealed class OpeningCinematic : MonoBehaviour
         hasPlayedThisSession = true;
         GameObject cinematicObject = new GameObject("Opening Cinematic");
         cinematicObject.AddComponent<OpeningCinematic>();
+    }
+
+    private void Awake()
+    {
+        // The main menu fades to black before loading the game. Keep the screen black
+        // from the very first frame of PrototypeScene until the cinematic overlay is
+        // built, so the store never flashes on screen in between.
+        loadCover = new GameObject("Opening Cinematic Load Cover", typeof(RectTransform));
+        Canvas coverCanvas = loadCover.AddComponent<Canvas>();
+        coverCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        coverCanvas.sortingOrder = 32001;
+        Image coverImage = CreateImage("Black", loadCover.transform, Color.black);
+        StretchToParent(coverImage.rectTransform);
+    }
+
+    private void RemoveLoadCover()
+    {
+        if (loadCover != null)
+        {
+            Destroy(loadCover);
+            loadCover = null;
+        }
     }
 
     private IEnumerator Start()
@@ -70,6 +110,7 @@ public sealed class OpeningCinematic : MonoBehaviour
         gameplayCameraSize = mainCamera.orthographicSize;
 
         BuildOverlay();
+        RemoveLoadCover();
         ClearSelectedUI();
 
         mainCamera.transform.position = gameplayCameraPosition;
@@ -298,6 +339,8 @@ public sealed class OpeningCinematic : MonoBehaviour
 
     private void FinishCinematic()
     {
+        RemoveLoadCover();
+
         if (mainCamera != null)
         {
             mainCamera.transform.position = gameplayCameraPosition;
@@ -750,6 +793,8 @@ public sealed class OpeningCinematic : MonoBehaviour
 
     private void OnDestroy()
     {
+        RemoveLoadCover();
+
         if (Application.isPlaying && !musicHandedOff)
             AudioManager.Instance?.PlayGameplayMusicImmediately();
 
